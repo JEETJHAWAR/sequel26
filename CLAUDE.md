@@ -13,7 +13,7 @@ no registration, no payments, no backend calls, no contact link, no admin page.
 | `index.html` | The page: static HTML, its own CSS, and a scroll-in animation. |
 | `style.css` | Design tokens and shared components. |
 | `pass.js` | Draws the sample pass on a canvas. |
-| `fonts/`, `images/` | Self-hosted, used by the page. `cover.jpg` is the link preview. |
+| `fonts/`, `images/` | Self-hosted, used by the page. `cover-ended.jpg` is the link preview (WhatsApp caches by file name, so rename it if it changes). |
 
 The last working version (registration, admin panel, backend script) is commit `0710ae2`.
 
