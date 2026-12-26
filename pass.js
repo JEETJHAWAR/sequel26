@@ -1,8 +1,5 @@
 /* =====================================================================
-   SEQUEL 26 — pass rendering
-   Draws the pass onto a canvas, then exports it as PNG or PDF.
-   The PDF is built by hand (a single JPEG wrapped in a minimal PDF) so
-   there is no CDN dependency — this keeps working on flaky campus wifi.
+   SEQUEL 26 — draws the sample pass on a canvas
    ===================================================================== */
 
 const PASS_W = 1080, PASS_H = 1500;
@@ -25,7 +22,7 @@ function roundRect(ctx, x, y, w, h, r){
 }
 
 /**
- * data = { name, code, batch, roll, event, date, venue, amount, serial }
+ * data = { name, code, batch, roll, event, date, venue }
  */
 function drawPass(ctx, data){
   const W = PASS_W, H = PASS_H;
@@ -100,7 +97,7 @@ function drawPass(ctx, data){
   ctx.font = '500 24px "DM Mono", monospace';
   ctx.fillStyle = '#8F7E9C';
   ctx.letterSpacing = '5px';
-  ctx.fillText('ADMIT', PAD, 590);
+  ctx.fillText('ADMIT', PAD, 566);
   ctx.letterSpacing = '0px';
 
   let size = 118;
@@ -143,7 +140,7 @@ function drawPass(ctx, data){
   const rows = [
     ['DATE',   data.date],
     ['VENUE',  data.venue],
-    ['PAID',   data.amount]
+    ['STATUS', 'Sample']
   ];
   let ry = 1180;
   rows.forEach(([k, v]) => {
@@ -166,7 +163,7 @@ function drawPass(ctx, data){
   /* ---- footer ---- */
   ctx.font = '500 23px "Manrope", sans-serif';
   ctx.fillStyle = '#7A6A88';
-  ctx.fillText('Show this at the entry desk. Non-transferable.', PAD, H - 62);
+  ctx.fillText('Sample only. Not valid for entry.', PAD, H - 62);
 }
 
 /* Canvas use alone does not trigger a webfont download — force it first,
@@ -185,86 +182,4 @@ async function ensureFonts(){
     ]);
     await document.fonts.ready;
   }catch(e){ /* fall back to system fonts rather than failing the download */ }
-}
-
-async function renderPassCanvas(data){
-  await ensureFonts();
-  const c = document.createElement('canvas');
-  c.width = PASS_W; c.height = PASS_H;
-  drawPass(c.getContext('2d'), data);
-  return c;
-}
-
-/* ---------- downloads ---------- */
-function saveBlob(blob, filename){
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
-const passFilename = d => `SEQUEL26-${(d.name || 'pass').replace(/[^A-Za-z0-9]+/g, '-')}-${d.code}`;
-
-async function downloadPassPNG(data){
-  const c = await renderPassCanvas(data);
-  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-  saveBlob(blob, passFilename(data) + '.png');
-}
-
-async function downloadPassPDF(data){
-  const c = await renderPassCanvas(data);
-  const jpegUrl = c.toDataURL('image/jpeg', 0.94);
-  const b64 = jpegUrl.split(',')[1];
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  saveBlob(buildPdfFromJpeg(bytes, PASS_W, PASS_H), passFilename(data) + '.pdf');
-}
-
-/**
- * Minimal single-page PDF wrapping one JPEG. No external library.
- */
-function buildPdfFromJpeg(jpeg, imgW, imgH){
-  const pageW = 420;                       // points
-  const pageH = pageW * imgH / imgW;
-  const chunks = [];
-  let len = 0;
-  const offsets = [];
-
-  const put = s => {
-    const b = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xFF;
-    chunks.push(b); len += b.length;
-  };
-  const putBytes = b => { chunks.push(b); len += b.length; };
-  const mark = () => offsets.push(len);
-
-  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-
-  mark(); put('1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n');
-  mark(); put('2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
-  mark(); put('3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' +
-              pageW.toFixed(2) + ' ' + pageH.toFixed(2) +
-              ']/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
-
-  mark();
-  put('4 0 obj\n<</Type/XObject/Subtype/Image/Width ' + imgW + '/Height ' + imgH +
-      '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + jpeg.length + '>>\nstream\n');
-  putBytes(jpeg);
-  put('\nendstream\nendobj\n');
-
-  const content = 'q ' + pageW.toFixed(2) + ' 0 0 ' + pageH.toFixed(2) + ' 0 0 cm /Im0 Do Q\n';
-  mark(); put('5 0 obj\n<</Length ' + content.length + '>>\nstream\n' + content + 'endstream\nendobj\n');
-
-  const xrefPos = len;
-  let xref = 'xref\n0 6\n0000000000 65535 f \n';
-  offsets.forEach(o => { xref += String(o).padStart(10, '0') + ' 00000 n \n'; });
-  put(xref);
-  put('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n' + xrefPos + '\n%%EOF\n');
-
-  const out = new Uint8Array(len);
-  let p = 0;
-  chunks.forEach(c => { out.set(c, p); p += c.length; });
-  return new Blob([out], { type: 'application/pdf' });
 }
